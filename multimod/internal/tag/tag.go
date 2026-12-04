@@ -20,9 +20,9 @@ import (
 	"log"
 	"os/exec"
 
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/object"
 	"go.uber.org/multierr"
 
 	"go.opentelemetry.io/build-tools/internal/repo"
@@ -190,14 +190,18 @@ func (t tagger) tagAllModules(customTagger *object.Signature) error {
 
 		var err error
 		if customTagger == nil {
-			worktree, err2 := t.Repo.Worktree()
+			cfg, err2 := t.Repo.Config()
 			if err2 != nil {
-				return fmt.Errorf("unable to get worktree: %w", err2)
+				err = fmt.Errorf("unable to load repo config: %w", err2)
+				if cfg == nil || cfg.Core.Worktree == "" {
+					// This is not recoverable, do not panic below.
+					return err
+				}
 			}
 			// TODO: figure out how to use go-git and gpg-agent without needing to have decrypted private key material
 			// #nosec G204
 			cmd := exec.Command("git", "tag", "-a", "-s", "-m", tagMessage, newFullTag, t.CommitHash.String())
-			cmd.Dir = worktree.Filesystem.Root()
+			cmd.Dir = cfg.Core.Worktree
 			output, err2 := cmd.CombinedOutput()
 			if err2 != nil {
 				err = fmt.Errorf("unable to create tag: %q: %w", string(output), err2)

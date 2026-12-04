@@ -48,6 +48,8 @@ func TestCommitChangesWithPullRequestMergeRef(t *testing.T) {
 	merge := exec.Command("git", "config", "branch.pr.merge", "refs/pull/123/head")
 	merge.Dir = root
 	require.NoError(t, merge.Run())
+	_, err = repository.Config()
+	require.NoError(t, err)
 
 	original, err := repository.Head()
 	require.NoError(t, err)
