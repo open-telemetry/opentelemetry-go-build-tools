@@ -24,7 +24,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v6"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/hashicorp/go-retryablehttp"

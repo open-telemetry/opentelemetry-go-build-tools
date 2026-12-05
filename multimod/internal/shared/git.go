@@ -18,10 +18,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
+	"os/exec"
 
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/config"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/object"
 )
 
 // CommitChangesToNewBranch creates a new branch, commits to it, and returns to the original worktree.
@@ -63,6 +66,13 @@ func CommitChanges(commitMessage string, repo *git.Repository, customAuthor *obj
 	if err != nil {
 		return plumbing.ZeroHash, err
 	}
+	cfg, err := repo.ConfigScoped(config.SystemScope)
+	if err != nil {
+		return plumbing.ZeroHash, fmt.Errorf("could not load git config: %w", err)
+	}
+	if cfg.Commit.GpgSign.IsTrue() {
+		return commitChangesWithGit(commitMessage, worktree.Filesystem().Root(), repo, customAuthor)
+	}
 
 	var commitOptions *git.CommitOptions
 	if customAuthor == nil {
@@ -84,6 +94,32 @@ func CommitChanges(commitMessage string, repo *git.Repository, customAuthor *obj
 	}
 
 	return hash, nil
+}
+
+func commitChangesWithGit(commitMessage, root string, repo *git.Repository, customAuthor *object.Signature) (plumbing.Hash, error) {
+	// The message is an argument to git, not a shell command.
+	// #nosec G204
+	cmd := exec.Command("git", "commit", "--all", "--allow-empty", "-m", commitMessage)
+	cmd.Dir = root
+	if customAuthor != nil {
+		when := customAuthor.When.Format("2006-01-02T15:04:05-0700")
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME="+customAuthor.Name,
+			"GIT_AUTHOR_EMAIL="+customAuthor.Email,
+			"GIT_AUTHOR_DATE="+when,
+			"GIT_COMMITTER_NAME="+customAuthor.Name,
+			"GIT_COMMITTER_EMAIL="+customAuthor.Email,
+			"GIT_COMMITTER_DATE="+when,
+		)
+	}
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return plumbing.ZeroHash, fmt.Errorf("could not commit changes to git: %s: %w", output, err)
+	}
+	ref, err := repo.Head()
+	if err != nil {
+		return plumbing.ZeroHash, fmt.Errorf("could not get committed head: %w", err)
+	}
+	return ref.Hash(), nil
 }
 
 func checkoutExistingBranch(branchRefName plumbing.ReferenceName, repo *git.Repository) error {
