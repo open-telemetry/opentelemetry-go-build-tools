@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"go.opentelemetry.io/build-tools/multimod/internal/shared"
 	"go.opentelemetry.io/build-tools/multimod/internal/shared/sharedtest"
 )
 
@@ -45,55 +46,118 @@ func commitAt(t *testing.T, repo *git.Repository, when time.Time) string {
 	return hash.String()
 }
 
-func TestLocalPseudoVersion(t *testing.T) {
+// tagAt creates a lightweight tag, or an annotated one when annotated is set.
+func tagAt(t *testing.T, repo *git.Repository, name, hash string, annotated bool) {
+	t.Helper()
+	var opts *git.CreateTagOptions
+	if annotated {
+		opts = &git.CreateTagOptions{
+			Tagger:  &object.Signature{Name: "test_author", Email: "test_email", When: time.Now()},
+			Message: "annotated",
+		}
+	}
+	_, err := repo.CreateTag(name, plumbingHash(t, repo, hash), opts)
+	require.NoError(t, err)
+}
+
+func TestLocalVersions(t *testing.T) {
 	repoRoot := t.TempDir()
 	repo, _, err := sharedtest.InitNewRepoWithCommit(repoRoot)
+	require.NoError(t, err)
+	wt, err := repo.Worktree()
 	require.NoError(t, err)
 
 	// A committer time in a non-UTC zone: the version must still use UTC.
 	zone := time.FixedZone("test", 5*60*60)
-	hash := commitAt(t, repo, time.Date(2026, 11, 25, 22, 35, 36, 0, zone))
-	wantSuffix := "20261125173536-" + hash[:12]
+	c1 := commitAt(t, repo, time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC))
+	c2 := commitAt(t, repo, time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC))
 
-	headTag, err := repo.CreateTag("v1.72.0-annotated", plumbingHash(t, repo, hash), &git.CreateTagOptions{
-		Tagger:  &object.Signature{Name: "test_author", Email: "test_email", When: time.Now()},
-		Message: "annotated",
-	})
+	// A side branch from c1 whose tags are not reachable from the target.
+	require.NoError(t, wt.Checkout(&git.CheckoutOptions{Hash: plumbingHash(t, repo, c1), Branch: "refs/heads/side", Create: true}))
+	side := commitAt(t, repo, time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC))
+	require.NoError(t, wt.Checkout(&git.CheckoutOptions{Branch: "refs/heads/master"}))
+
+	c3 := commitAt(t, repo, time.Date(2026, 11, 25, 22, 35, 36, 0, zone))
+	suffix := "20261125173536-" + c3[:12]
+
+	tagAt(t, repo, "v1.0.0", c1, false)
+	tagAt(t, repo, "v1.1.0", c2, true) // annotated
+	tagAt(t, repo, "v1.5.0", side, false)
+	tagAt(t, repo, "sub/v0.3.0", c1, false)
+	tagAt(t, repo, "sub/v0.4.0-rc.1", c2, false)
+	tagAt(t, repo, "v2.1.0", c2, false)
+	tagAt(t, repo, "v1.1.1+meta", c2, false) // build metadata is ignored
+	tagAt(t, repo, "v1.2", c2, false)        // not canonical, ignored
+	tagAt(t, repo, "tagged/v1.0.0", c3, false)
+	tagAt(t, repo, "other/v9.9.9", c3, false) // another module's tag
+
+	mods := []localModule{
+		{Path: "example.com/root", TagName: shared.RepoRootTag},
+		{Path: "example.com/root/sub", TagName: "sub"},
+		{Path: "example.com/root/v2", TagName: "v2"},
+		{Path: "example.com/root/v3", TagName: "v3"},
+		{Path: "example.com/root/untagged", TagName: "untagged"},
+		{Path: "example.com/root/tagged", TagName: "tagged"},
+	}
+	got, err := localVersions(repoRoot, c3, mods)
 	require.NoError(t, err)
-	require.NotNil(t, headTag)
+	assert.Equal(t, map[shared.ModulePath]string{
+		// v1.5.0 is not reachable from c3, v1.1.0 is.
+		"example.com/root": "v1.1.1-0." + suffix,
+		// A prerelease base keeps its prerelease.
+		"example.com/root/sub": "v0.4.0-rc.1.0." + suffix,
+		// Only v2 tags count for a /v2 module.
+		"example.com/root/v2": "v2.1.1-0." + suffix,
+		// No tags: vN.0.0 for /vN, otherwise v0.0.0.
+		"example.com/root/v3":       "v3.0.0-" + suffix,
+		"example.com/root/untagged": "v0.0.0-" + suffix,
+		// The target itself is tagged.
+		"example.com/root/tagged": "v1.0.0",
+	}, got)
 
-	tests := []struct {
+	t.Run("revisions", func(t *testing.T) {
+		root := []localModule{{Path: "example.com/root", TagName: shared.RepoRootTag}}
+		for name, rev := range map[string]string{"full hash": c3, "short hash": c3[:8], "branch": "master"} {
+			got, err := localVersions(repoRoot, rev, root)
+			require.NoError(t, err, name)
+			assert.Equal(t, "v1.1.1-0."+suffix, got["example.com/root"], name)
+		}
+	})
+
+	t.Run("older commit ignores later tags", func(t *testing.T) {
+		got, err := localVersions(repoRoot, c1, []localModule{{Path: "example.com/root", TagName: shared.RepoRootTag}})
+		require.NoError(t, err)
+		assert.Equal(t, "v1.0.0", got["example.com/root"])
+	})
+
+	t.Run("annotated tag as revision", func(t *testing.T) {
+		got, err := localVersions(repoRoot, "v1.1.0", []localModule{{Path: "example.com/root", TagName: shared.RepoRootTag}})
+		require.NoError(t, err)
+		assert.Equal(t, "v1.1.0", got["example.com/root"])
+	})
+
+	errs := []struct {
 		name    string
+		root    string
 		rev     string
-		base    string
-		want    string
+		mods    []localModule
 		wantErr string
 	}{
-		{name: "full hash, release base", rev: hash, base: "v1.72.0", want: "v1.72.1-0." + wantSuffix},
-		{name: "short hash", rev: hash[:8], base: "v1.72.0", want: "v1.72.1-0." + wantSuffix},
-		{name: "branch name", rev: "master", base: "v0.166.0", want: "v0.166.1-0." + wantSuffix},
-		{name: "annotated tag", rev: "v1.72.0-annotated", base: "v1.72.0", want: "v1.72.1-0." + wantSuffix},
-		{name: "prerelease base", rev: hash, base: "v1.2.3-rc.1", want: "v1.2.3-rc.1.0." + wantSuffix},
-		{name: "empty revision", rev: "", base: "v1.0.0", wantErr: "commit hash or branch name is required"},
-		{name: "invalid base", rev: hash, base: "1.0", wantErr: "not a valid semantic version"},
-		{name: "unknown revision", rev: "does-not-exist", base: "v1.0.0", wantErr: "could not resolve revision"},
+		{name: "empty revision", root: repoRoot, rev: "", wantErr: "commit hash or branch name is required"},
+		{name: "unknown revision", root: repoRoot, rev: "does-not-exist", wantErr: "could not resolve revision"},
+		{name: "not a repository", root: t.TempDir(), rev: "main", wantErr: "could not open repo"},
+		{
+			name: "invalid module path", root: repoRoot, rev: c3,
+			mods:    []localModule{{Path: "example.com/root/v1", TagName: "x"}},
+			wantErr: "invalid module path",
+		},
 	}
-	for _, tc := range tests {
+	for _, tc := range errs {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := localPseudoVersion(repoRoot, tc.rev, tc.base)
-			if tc.wantErr != "" {
-				require.ErrorContains(t, err, tc.wantErr)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			_, err := localVersions(tc.root, tc.rev, tc.mods)
+			require.ErrorContains(t, err, tc.wantErr)
 		})
 	}
-
-	t.Run("not a repository", func(t *testing.T) {
-		_, err := localPseudoVersion(t.TempDir(), "main", "v1.0.0")
-		require.ErrorContains(t, err, "could not open repo")
-	})
 }
 
 func TestResolveCommitNotACommit(t *testing.T) {
@@ -130,7 +194,7 @@ func TestUpdateAllGoModFilesWithLocalVersion(t *testing.T) {
 
 	s, err := newSync(myVersioningFilename, otherVersioningFilename, "other-mod-set-1", tmpRootDir, "main")
 	require.NoError(t, err)
-	s.localVersion = "v1.2.4-0.20261125173536-abcdefabcdef"
+	s.localVersions = map[shared.ModulePath]string{"go.opentelemetry.io/other/test/test1": "v1.2.4-0.20261125173536-abcdefabcdef"}
 	// Any request to the proxy fails the test: the version must not be looked up.
 	s.client = &http.Client{Transport: roundTripFunc(func(req *http.Request) *http.Response {
 		t.Errorf("unexpected proxy request to %s", req.URL)

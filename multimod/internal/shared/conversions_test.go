@@ -390,3 +390,23 @@ func TestCombineModuleTagNamesAndVersionVNSubdirectory(t *testing.T) {
 		})
 	}
 }
+
+func TestModuleTagPrefix(t *testing.T) {
+	tests := []struct {
+		tagName ModuleTagName
+		version string
+		want    string
+	}{
+		{RepoRootTag, "v1.0.0", ""},
+		{"foo/bar", "v1.0.0", "foo/bar/"},
+		{"foo/bar", "v0.1.0", "foo/bar/"},
+		{"v2", "v2.0.0", ""},
+		{"foo/v2", "v2.0.0", "foo/"},
+		{"foo/v2", "v1.0.0", "foo/v2/"},
+	}
+	for _, tc := range tests {
+		t.Run(string(tc.tagName)+"@"+tc.version, func(t *testing.T) {
+			assert.Equal(t, tc.want, ModuleTagPrefix(tc.tagName, tc.version))
+		})
+	}
+}
