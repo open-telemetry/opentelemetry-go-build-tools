@@ -112,8 +112,8 @@ func readTags(repo *git.Repository) ([]repoTag, error) {
 
 	var tags []repoTag
 	err = refs.ForEach(func(ref *plumbing.Reference) error {
-		commit, err := resolveCommit(repo, ref.Hash())
-		if err != nil {
+		commit, innErr := resolveCommit(repo, ref.Hash())
+		if innErr != nil {
 			// A tag of a tree or blob can never be a module version.
 			return nil //nolint:nilerr
 		}
