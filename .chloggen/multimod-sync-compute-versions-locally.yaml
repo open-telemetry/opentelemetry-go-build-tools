@@ -5,7 +5,7 @@ change_type: enhancement
 component: multimod
 
 # A brief description of the change. Surround your text with quotes ("") if it needs to start with a backtick (`).
-note: Add `--compute-versions-locally` to `multimod sync` to compute the pseudo-version of `--commit-hash` from the local checkout instead of querying the Go module proxy.
+note: Add `--compute-versions-locally` to `multimod sync` to compute the version of `--commit-hash` for each module from its published Git tags in the local checkout instead of querying the Go module proxy.
 
 # One or more tracking issues or pull requests related to the change
 issues: [2420]

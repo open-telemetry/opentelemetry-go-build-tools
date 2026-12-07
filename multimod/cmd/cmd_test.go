@@ -222,7 +222,21 @@ func TestPrereleaseRun(t *testing.T) {
 
 func TestSyncRun(t *testing.T) {
 	root, _ := setupMyRepo(t)
-	otherRoot, _ := newRepo(t, map[string]string{"versions.yaml": runOtherVersions})
+	otherRoot, otherRepo := newRepo(t, map[string]string{
+		"versions.yaml": runOtherVersions,
+		"go.mod":        "module example.com/other\n\ngo 1.21\n",
+	})
+	head, err := otherRepo.Head()
+	require.NoError(t, err)
+	// The version in versions.yaml (v1.2.3) is not published yet; the latest tag is v1.2.2.
+	_, err = otherRepo.CreateTag("v1.2.2", head.Hash(), nil)
+	require.NoError(t, err)
+	wt, err := otherRepo.Worktree()
+	require.NoError(t, err)
+	_, err = wt.Commit("after tag", &git.CommitOptions{
+		Author: sharedtest.TestAuthor, Committer: sharedtest.TestAuthor, AllowEmptyCommits: true,
+	})
+	require.NoError(t, err)
 
 	oldRoot, oldFile, oldCommit, oldNames, oldSkip, oldLocal := otherRepoRoot, otherVersioningFile, otherVersionCommit, moduleSetNamesSync, skipGoModTidySync, computeLocalSync
 	t.Cleanup(func() {
@@ -237,7 +251,7 @@ func TestSyncRun(t *testing.T) {
 
 	got, err := os.ReadFile(filepath.Join(root, "b", "go.mod")) // #nosec G304
 	require.NoError(t, err)
-	assert.Contains(t, string(got), "example.com/other v1.2.4-0.")
+	assert.Contains(t, string(got), "example.com/other v1.2.3-0.")
 	assert.Equal(t, filepath.Join(otherRoot, "versions.yaml"), otherVersioningFile)
 }
 

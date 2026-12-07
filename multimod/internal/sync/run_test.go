@@ -89,7 +89,20 @@ func setupRun(t *testing.T) runEnv {
 	commitAll(t, myRepo, time.Now())
 	otherRepo, _, err := sharedtest.InitNewRepoWithCommit(otherRoot)
 	require.NoError(t, err)
-	commitAll(t, otherRepo, time.Date(2026, 11, 25, 22, 35, 36, 0, time.UTC))
+	require.NoError(t, sharedtest.WriteTempFiles(map[string][]byte{
+		filepath.Join(otherRoot, "go.mod"):         []byte("module example.com/other/mod\n\ngo 1.21\n"),
+		filepath.Join(otherRoot, "mod2", "go.mod"): []byte("module example.com/other/mod2\n\ngo 1.21\n"),
+	}))
+	commitAll(t, otherRepo, time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC))
+	// The versions in versions.yaml (v1.2.3 and v0.4.0) are not published yet:
+	// the latest tags are older.
+	head, err := otherRepo.Head()
+	require.NoError(t, err)
+	for _, name := range []string{"v1.2.2", "mod2/v0.3.0"} {
+		_, err = otherRepo.CreateTag(name, head.Hash(), nil)
+		require.NoError(t, err)
+	}
+	commitAt(t, otherRepo, time.Date(2026, 11, 25, 22, 35, 36, 0, time.UTC))
 
 	t.Chdir(myRoot)
 	return env
@@ -104,7 +117,8 @@ func TestRun(t *testing.T) {
 
 		got, err := os.ReadFile(env.myGoMod)
 		require.NoError(t, err)
-		assert.Contains(t, string(got), "example.com/other/mod v1.2.4-0.20261125223536-")
+		// Based on the latest tag, v1.2.2, not on the unpublished v1.2.3.
+		assert.Contains(t, string(got), "example.com/other/mod v1.2.3-0.20261125223536-")
 		assert.Contains(t, string(got), "example.com/other/mod2 v0.0.1-old")
 	})
 
@@ -116,8 +130,8 @@ func TestRun(t *testing.T) {
 
 		got, err := os.ReadFile(env.myGoMod)
 		require.NoError(t, err)
-		assert.Contains(t, string(got), "example.com/other/mod v1.2.4-0.")
-		assert.Contains(t, string(got), "example.com/other/mod2 v0.4.1-0.")
+		assert.Contains(t, string(got), "example.com/other/mod v1.2.3-0.")
+		assert.Contains(t, string(got), "example.com/other/mod2 v0.3.1-0.")
 	})
 }
 
