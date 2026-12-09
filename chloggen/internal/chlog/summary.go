@@ -35,6 +35,7 @@ type summary struct {
 	NewComponents   []*Entry
 	Enhancements    []*Entry
 	BugFixes        []*Entry
+	Telemetry       []*Entry
 }
 
 // GenerateSummary generates a changelog entry summary.
@@ -55,6 +56,10 @@ func GenerateSummary(version string, entries []*Entry, cfg *config.Config) (stri
 			s.Enhancements = append(s.Enhancements, entry)
 		case BugFix:
 			s.BugFixes = append(s.BugFixes, entry)
+		case Telemetry:
+			s.Telemetry = append(s.Telemetry, entry)
+		default:
+			return "", fmt.Errorf("unsupported change_type %q for component %q", entry.ChangeType, entry.Component)
 		}
 	}
 
