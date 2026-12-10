@@ -57,6 +57,9 @@ membership is checked.
 
 ## Customizing ownership of `go.mod` and `go.sum` files
 
-Optionally, the `go.*` files in each module may be assigned to the default repository codeowner instead of the specific module codeowners.
+Optionally, the `go.*` files in each module may be assigned
+to the default repository codeowner instead of the specific module codeowners.
 
-This is controlled by the `status.codeowners.exclude_go_mod` option in `metadata.yaml`, whose default may be set to true repository-wide using the `--default-exclude-go-mod` CLI flag.
+This is controlled by the `status.codeowners.exclude_go_mod` option in `metadata.yaml`,
+whose default may be set to true repository-wide
+using the `--default-exclude-go-mod` CLI flag.
