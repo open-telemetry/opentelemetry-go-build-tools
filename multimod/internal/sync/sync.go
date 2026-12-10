@@ -17,10 +17,12 @@ package sync // nolint:revive // TODO: rename this internal package
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"github.com/go-git/go-git/v5"
@@ -33,39 +35,50 @@ import (
 )
 
 // Run runs the synchronization process.
-func Run(myVersioningFile string, otherVersioningFile string, otherRepoRoot string, otherModuleSetNames []string, otherVersionCommit string, allModuleSets bool, skipModTidy bool) {
+func Run(myVersioningFile string, otherVersioningFile string, otherRepoRoot string, otherModuleSetNames []string, otherVersionCommit string, allModuleSets bool, skipModTidy bool, computeVersionsLocally bool) error {
+	if computeVersionsLocally && otherVersionCommit == "" {
+		return errors.New("computing versions locally requires a commit hash or branch name to sync to")
+	}
+
 	myRepoRoot, err := repo.FindRoot()
 	if err != nil {
-		log.Fatalf("unable to find repo root: %v", err)
+		return fmt.Errorf("unable to find repo root: %w", err)
 	}
 	log.Printf("Using repo with root at %s\n\n", myRepoRoot)
 
 	if allModuleSets {
 		otherModuleSetNames, err = shared.GetAllModuleSetNames(otherVersioningFile, otherRepoRoot)
 		if err != nil {
-			log.Fatalf("could not automatically get all module set names: %v", err)
+			return fmt.Errorf("could not automatically get all module set names: %w", err)
 		}
 	}
 
 	repo, err := git.PlainOpen(myRepoRoot)
 	if err != nil {
-		log.Fatalf("could not open repo at %v: %v", myRepoRoot, err)
+		return fmt.Errorf("could not open repo at %v: %w", myRepoRoot, err)
 	}
 
 	if err = shared.VerifyWorkingTreeClean(repo); err != nil {
-		log.Fatalf("VerifyWorkingTreeClean failed: %v", err)
+		return fmt.Errorf("VerifyWorkingTreeClean failed: %w", err)
 	}
 
 	for _, moduleSetName := range otherModuleSetNames {
 		s, err := newSync(myVersioningFile, otherVersioningFile, moduleSetName, myRepoRoot, otherVersionCommit)
 		if err != nil {
-			log.Fatalf("error creating new sync struct: %v", err)
+			return fmt.Errorf("error creating new sync struct: %w", err)
 		}
 
 		log.Printf("===== Module Set: %v =====\n", moduleSetName)
 
+		if computeVersionsLocally {
+			s.localVersions, err = computeLocalVersions(otherVersioningFile, otherRepoRoot, otherVersionCommit, s.OtherModuleSet.Modules)
+			if err != nil {
+				return fmt.Errorf("could not compute version locally: %w", err)
+			}
+		}
+
 		if err = s.updateAllGoModFiles(); err != nil {
-			log.Fatalf("updateAllGoModFiles failed: %v", err)
+			return fmt.Errorf("updateAllGoModFiles failed: %w", err)
 		}
 
 		modSetUpToDate, err := checkModuleSetUpToDate(repo)
@@ -93,6 +106,7 @@ Prerelease finished successfully. Now run the following to verify the changes:
 git diff main
 
 Then, if necessary, commit changes and push to upstream/make a pull request.`)
+	return nil
 }
 
 // sync holds fields needed to update one module set at a time.
@@ -102,6 +116,39 @@ type sync struct {
 	OtherModuleSet           shared.ModuleSet
 	MyModuleVersioning       shared.ModuleVersioning
 	client                   *http.Client
+	// localVersions, when set, holds the version of each module in the set to
+	// use instead of querying the Go module proxy for OtherModuleVersionCommit.
+	localVersions map[shared.ModulePath]string
+}
+
+// computeLocalVersions computes the versions of modules of the repo at
+// otherRepoRoot at the given commit from the repo's tags.
+func computeLocalVersions(otherVersioningFile, otherRepoRoot, commit string, modules []shared.ModulePath) (map[shared.ModulePath]string, error) {
+	absRoot, err := filepath.Abs(otherRepoRoot)
+	if err != nil {
+		return nil, fmt.Errorf("could not get absolute path of %q: %w", otherRepoRoot, err)
+	}
+	versioning, err := shared.NewModuleVersioningWithIgnoreExcluded(otherVersioningFile, absRoot, true)
+	if err != nil {
+		return nil, fmt.Errorf("could not load modules of %q: %w", otherRepoRoot, err)
+	}
+	tagNames, err := shared.ModulePathsToTagNames(modules, versioning.ModPathMap, absRoot)
+	if err != nil {
+		return nil, err
+	}
+
+	mods := make([]localModule, len(modules))
+	for i, path := range modules {
+		mods[i] = localModule{Path: path, TagName: tagNames[i]}
+	}
+	versions, err := localVersions(absRoot, commit, mods)
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range modules {
+		log.Printf("Computed version %s of %s locally from %s\n", versions[path], path, commit)
+	}
+	return versions, nil
 }
 
 func newSync(myVersioningFilename, otherVersioningFilename, modSetToUpdate, myRepoRoot string, otherVersionCommit string) (sync, error) {
@@ -180,7 +227,10 @@ func (s sync) updateAllGoModFiles() error {
 	for _, mod := range s.OtherModuleSet.Modules {
 		g.Go(func() error {
 			ver := s.OtherModuleSet.Version
-			if s.OtherModuleVersionCommit != "" {
+			switch {
+			case s.localVersions[mod] != "":
+				ver = s.localVersions[mod]
+			case s.OtherModuleVersionCommit != "":
 				version, err := s.parseVersionInfo(string(mod), s.OtherModuleVersionCommit)
 				if err != nil {
 					return err

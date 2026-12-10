@@ -57,6 +57,14 @@ func combineModuleTagNamesAndVersion(modTagNames []ModuleTagName, version string
 	return modFullTags
 }
 
+// ModuleTagPrefix returns the part of a module's Git tags that comes before the
+// version, for tags of the given version's major version. For example "sub/mod/"
+// for the module tagged "sub/mod/v1.2.3", and "" for a module at the repo root.
+func ModuleTagPrefix(modTagName ModuleTagName, version string) string {
+	fullTag := combineModuleTagNamesAndVersion([]ModuleTagName{modTagName}, version)[0]
+	return strings.TrimSuffix(fullTag, version)
+}
+
 // ModulePathsToTagNames returns a list of tag names from a list of module's import paths.
 func ModulePathsToTagNames(modPaths []ModulePath, modPathMap ModulePathMap, repoRoot string) ([]ModuleTagName, error) {
 	modFilePaths, err := modulePathsToFilePaths(modPaths, modPathMap)

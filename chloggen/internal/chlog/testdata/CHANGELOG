@@ -30,3 +30,9 @@
 - `foo`: bug foo (#1)
 - `bar`: bug bar (#3, #6)
   more details
+
+### 📡 Telemetry 📡
+
+- `foo`: telemetry foo (#5)
+- `bar`: telemetry bar (#8, #9)
+  more details
