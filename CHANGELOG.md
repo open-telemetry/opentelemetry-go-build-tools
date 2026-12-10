@@ -4,6 +4,27 @@
 
 <!-- next version -->
 
+## v0.32.0
+
+### 💡 Enhancements 💡
+
+- `githubgen`: Add `--default-exclude-go-mod` CLI flag and `status.codeowners.exclude_go_mod` option in `metadata.yaml` (#2424)
+  Setting `exclude_go_mod` to `true` generates an additional line in CODEOWNERS
+  which resets ownership of `module/go.*` (`go.mod` and `go.sum`) to default repo code owners
+  instead of the designated component code owners.
+  The `--default-exclude-go-mod` CLI flag sets the default value of this option to `true` for all modules.
+  
+- `multimod`: Add `--compute-versions-locally` to `multimod sync` to compute the version of `--commit-hash` for each module from its published Git tags in the local checkout instead of querying the Go module proxy. (#2420)
+
+### 🧰 Bug fixes 🧰
+
+- `chloggen`: Render `telemetry` entries in a Telemetry section instead of silently dropping them from the generated changelog. (#2016)
+- `crosslink`: Return an error instead of panicking when a go.mod file in the repository cannot be parsed. (#2388)
+  The parse error was only logged, and the nil result was passed on, so `crosslink`,
+  `crosslink prune` and `crosslink tidylist` crashed with a nil pointer dereference.
+  The error now names the broken file, which can be excluded with `--skip`.
+  
+
 ## v0.31.0
 
 ### 💡 Enhancements 💡
