@@ -16,13 +16,14 @@ import (
 func Test_run(t *testing.T) {
 
 	type args struct {
-		folder            string
-		allowlistFilePath string
-		generators        fake.MockGenerator
-		distributions     []datatype.DistributionData
-		defaultCodeOwners string
-		githubOrg         string
-		githubTeam        string
+		folder              string
+		allowlistFilePath   string
+		generators          fake.MockGenerator
+		distributions       []datatype.DistributionData
+		defaultCodeOwners   string
+		defaultExcludeGoMod bool
+		githubOrg           string
+		githubTeam          string
 	}
 	tests := []struct {
 		name    string
@@ -46,8 +47,9 @@ func Test_run(t *testing.T) {
 						Maintainers: nil,
 					},
 				},
-				defaultCodeOwners: "some-code-owners",
-				githubOrg:         "some-org",
+				defaultCodeOwners:   "some-code-owners",
+				defaultExcludeGoMod: false,
+				githubOrg:           "some-org",
 			},
 			wantErr: false,
 		},
@@ -68,8 +70,9 @@ func Test_run(t *testing.T) {
 						Maintainers: nil,
 					},
 				},
-				defaultCodeOwners: "some-code-owners",
-				githubOrg:         "some-org",
+				defaultCodeOwners:   "some-code-owners",
+				defaultExcludeGoMod: false,
+				githubOrg:           "some-org",
 			},
 			wantErr: false,
 		},
@@ -78,7 +81,7 @@ func Test_run(t *testing.T) {
 	// nolint:govet
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := run(tt.args.folder, tt.args.allowlistFilePath, []datatype.Generator{&tt.args.generators}, tt.args.distributions, tt.args.defaultCodeOwners, tt.args.githubOrg, tt.args.githubTeam); (err != nil) != tt.wantErr {
+			if err := run(tt.args.folder, tt.args.allowlistFilePath, []datatype.Generator{&tt.args.generators}, tt.args.distributions, tt.args.defaultCodeOwners, tt.args.defaultExcludeGoMod, tt.args.githubOrg, tt.args.githubTeam); (err != nil) != tt.wantErr {
 				t.Errorf("run() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			require.Equal(t, len(tt.args.generators.GenerateCalls()), 1)
@@ -120,91 +123,102 @@ func Test_newIssueTemplatesGenerator(t *testing.T) {
 
 func Test_parseGenerators(t *testing.T) {
 	skipCheck := false
+	defaultExcludeGoMod := false
 	tests := []struct {
-		name            string
-		args            []string
-		trimSuffixes    string
-		skipGithubCheck *bool
-		wantLen         int
-		wantErr         string
+		name                string
+		args                []string
+		trimSuffixes        string
+		skipGithubCheck     *bool
+		defaultExcludeGoMod *bool
+		wantLen             int
+		wantErr             string
 	}{
 		{
-			name:            "valid single generator - issue-templates",
-			args:            []string{"issue-templates"},
-			trimSuffixes:    "receiver, exporter",
-			skipGithubCheck: &skipCheck,
-			wantLen:         1,
-			wantErr:         "",
+			name:                "valid single generator - issue-templates",
+			args:                []string{"issue-templates"},
+			trimSuffixes:        "receiver, exporter",
+			skipGithubCheck:     &skipCheck,
+			defaultExcludeGoMod: &defaultExcludeGoMod,
+			wantLen:             1,
+			wantErr:             "",
 		},
 		{
-			name:            "valid single generator - codeowners",
-			args:            []string{"codeowners"},
-			trimSuffixes:    "receiver, exporter",
-			skipGithubCheck: &skipCheck,
-			wantLen:         1,
-			wantErr:         "",
+			name:                "valid single generator - codeowners",
+			args:                []string{"codeowners"},
+			trimSuffixes:        "receiver, exporter",
+			skipGithubCheck:     &skipCheck,
+			defaultExcludeGoMod: &defaultExcludeGoMod,
+			wantLen:             1,
+			wantErr:             "",
 		},
 		{
-			name:            "valid single generator - distributions",
-			args:            []string{"distributions"},
-			trimSuffixes:    "receiver, exporter",
-			skipGithubCheck: &skipCheck,
-			wantLen:         1,
-			wantErr:         "",
+			name:                "valid single generator - distributions",
+			args:                []string{"distributions"},
+			trimSuffixes:        "receiver, exporter",
+			skipGithubCheck:     &skipCheck,
+			defaultExcludeGoMod: &defaultExcludeGoMod,
+			wantLen:             1,
+			wantErr:             "",
 		},
 		{
-			name:            "valid single generator - chloggen-components",
-			args:            []string{"chloggen-components"},
-			trimSuffixes:    "receiver, exporter",
-			skipGithubCheck: &skipCheck,
-			wantLen:         1,
-			wantErr:         "",
+			name:                "valid single generator - chloggen-components",
+			args:                []string{"chloggen-components"},
+			trimSuffixes:        "receiver, exporter",
+			skipGithubCheck:     &skipCheck,
+			defaultExcludeGoMod: &defaultExcludeGoMod,
+			wantLen:             1,
+			wantErr:             "",
 		},
 		{
-			name:            "valid multiple generators",
-			args:            []string{"issue-templates", "codeowners", "distributions"},
-			trimSuffixes:    "receiver, exporter",
-			skipGithubCheck: &skipCheck,
-			wantLen:         3,
-			wantErr:         "",
+			name:                "valid multiple generators",
+			args:                []string{"issue-templates", "codeowners", "distributions"},
+			trimSuffixes:        "receiver, exporter",
+			skipGithubCheck:     &skipCheck,
+			defaultExcludeGoMod: &defaultExcludeGoMod,
+			wantLen:             3,
+			wantErr:             "",
 		},
 		{
-			name:            "all valid generators",
-			args:            []string{"issue-templates", "codeowners", "distributions", "chloggen-components"},
-			trimSuffixes:    "receiver, exporter",
-			skipGithubCheck: &skipCheck,
-			wantLen:         4,
-			wantErr:         "",
+			name:                "all valid generators",
+			args:                []string{"issue-templates", "codeowners", "distributions", "chloggen-components"},
+			trimSuffixes:        "receiver, exporter",
+			skipGithubCheck:     &skipCheck,
+			defaultExcludeGoMod: &defaultExcludeGoMod,
+			wantLen:             4,
+			wantErr:             "",
 		},
 		{
-			name:            "no generators specified - should use defaults",
-			args:            []string{},
-			trimSuffixes:    "receiver, exporter",
-			skipGithubCheck: &skipCheck,
-			wantLen:         2, // issue-templates and codeowners are defaults
-			wantErr:         "",
+			name:                "no generators specified - should use defaults",
+			args:                []string{},
+			trimSuffixes:        "receiver, exporter",
+			skipGithubCheck:     &skipCheck,
+			defaultExcludeGoMod: &defaultExcludeGoMod,
+			wantLen:             2, // issue-templates and codeowners are defaults
+			wantErr:             "",
 		},
 		{
-			name:            "invalid generator",
-			args:            []string{"invalid-generator"},
-			trimSuffixes:    "receiver, exporter",
-			skipGithubCheck: &skipCheck,
-			wantLen:         0,
-			wantErr:         "unknown generator",
+			name:                "invalid generator",
+			args:                []string{"invalid-generator"},
+			trimSuffixes:        "receiver, exporter",
+			skipGithubCheck:     &skipCheck,
+			defaultExcludeGoMod: &defaultExcludeGoMod,
+			wantLen:             0,
+			wantErr:             "unknown generator",
 		},
 		{
-			name:            "mix of valid and invalid generators",
-			args:            []string{"issue-templates", "invalid-generator"},
-			trimSuffixes:    "receiver, exporter",
-			skipGithubCheck: &skipCheck,
-			wantLen:         0,
-			wantErr:         "unknown generator",
+			name:                "mix of valid and invalid generators",
+			args:                []string{"issue-templates", "invalid-generator"},
+			trimSuffixes:        "receiver, exporter",
+			skipGithubCheck:     &skipCheck,
+			defaultExcludeGoMod: &defaultExcludeGoMod,
+			wantLen:             0,
+			wantErr:             "unknown generator",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseGenerators(tt.args, tt.trimSuffixes, tt.skipGithubCheck)
+			got, err := parseGenerators(tt.args, tt.trimSuffixes, tt.skipGithubCheck, tt.defaultExcludeGoMod)
 
 			if tt.wantErr != "" {
 				require.Error(t, err, "parseGenerators() should return an error")

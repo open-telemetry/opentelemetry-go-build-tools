@@ -20,11 +20,14 @@ import (
 
 type codeownersGenerator struct {
 	skipGithub           bool
+	defaultExcludeGoMod  bool
 	getGitHubMembers     func(skipGithub bool, githubOrg string) (map[string]struct{}, error)
 	getGitHubTeamMembers func(skipGithub bool, githubOrg, teamSlug string) (map[string]struct{}, error)
 	getFile              func(fileName string) ([]byte, error)
 	setFile              func(fileName string, data []byte) error
 }
+
+const goModSuffix = "go.*" // Covers both go.mod and go.sum
 
 func (cg *codeownersGenerator) Generate(data datatype.GithubData) error {
 	allowlistData, err := cg.getFile(data.AllowlistFilePath)
@@ -41,11 +44,14 @@ func (cg *codeownersGenerator) Generate(data datatype.GithubData) error {
 
 LOOP:
 	for _, folder := range data.Folders {
+		trimmedFolder := strings.TrimPrefix(folder, data.RootFolder+"/")
+		spacing := data.MaxLength - len(folder) // MaxLength was calculated based on untrimmed folder
+
 		m := data.Components[folder]
 		// check if component is unmaintained or deprecated
 		for stability := range m.Status.Stability {
 			if stability == unmaintainedStatus {
-				unmaintainedCodeowners = append(unmaintainedCodeowners, fmt.Sprintf("%s/%s %s", strings.TrimPrefix(folder, data.RootFolder+"/"), strings.Repeat(" ", data.MaxLength-len(folder)), data.DefaultCodeOwner))
+				unmaintainedCodeowners = append(unmaintainedCodeowners, fmt.Sprintf("%s/%s %s", trimmedFolder, strings.Repeat(" ", spacing), data.DefaultCodeOwner))
 				continue LOOP
 			}
 		}
@@ -57,7 +63,14 @@ LOOP:
 				owners += " "
 				owners += formatGithubUser(owner)
 			}
-			ownerComponents = append(ownerComponents, fmt.Sprintf("%s/%s %s%s", strings.TrimPrefix(folder, data.RootFolder+"/"), strings.Repeat(" ", data.MaxLength-len(folder)), data.DefaultCodeOwner, owners))
+			ownerComponents = append(ownerComponents, fmt.Sprintf("%s/%s %s%s", trimmedFolder, strings.Repeat(" ", spacing), data.DefaultCodeOwner, owners))
+			excludeGoMod := cg.defaultExcludeGoMod
+			if m.Status.Codeowners.ExcludeGoMod != nil {
+				excludeGoMod = *m.Status.Codeowners.ExcludeGoMod
+			}
+			if excludeGoMod {
+				ownerComponents = append(ownerComponents, fmt.Sprintf("%s/%s%s %s", trimmedFolder, goModSuffix, strings.Repeat(" ", spacing-len(goModSuffix)), data.DefaultCodeOwner))
+			}
 		}
 	}
 
