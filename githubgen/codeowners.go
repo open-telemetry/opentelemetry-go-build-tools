@@ -20,6 +20,7 @@ import (
 
 type codeownersGenerator struct {
 	skipGithub           bool
+	defaultExcludeGoMod  bool
 	getGitHubMembers     func(skipGithub bool, githubOrg string) (map[string]struct{}, error)
 	getGitHubTeamMembers func(skipGithub bool, githubOrg, teamSlug string) (map[string]struct{}, error)
 	getFile              func(fileName string) ([]byte, error)
@@ -63,7 +64,11 @@ LOOP:
 				owners += formatGithubUser(owner)
 			}
 			ownerComponents = append(ownerComponents, fmt.Sprintf("%s/%s %s%s", trimmedFolder, strings.Repeat(" ", spacing), data.DefaultCodeOwner, owners))
-			if m.Status.Codeowners.ExcludeGoMod {
+			excludeGoMod := cg.defaultExcludeGoMod
+			if m.Status.Codeowners.ExcludeGoMod != nil {
+				excludeGoMod = *m.Status.Codeowners.ExcludeGoMod
+			}
+			if excludeGoMod {
 				ownerComponents = append(ownerComponents, fmt.Sprintf("%s/%s%s %s", trimmedFolder, goModSuffix, strings.Repeat(" ", spacing-len(goModSuffix)), data.DefaultCodeOwner))
 			}
 		}

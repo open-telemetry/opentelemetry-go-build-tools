@@ -13,17 +13,18 @@ type Generator interface {
 
 // GithubData represents the data structure for GitHub metadata.
 type GithubData struct {
-	RootFolder        string
-	Folders           []string
-	Codeowners        []string
-	AllowlistFilePath string
-	MaxLength         int
-	Components        map[string]Metadata
-	Distributions     []DistributionData
-	DefaultCodeOwner  string
-	GitHubOrg         string
-	GitHubTeam        string
-	Chloggen          ChloggenConfig
+	RootFolder          string
+	Folders             []string
+	Codeowners          []string
+	AllowlistFilePath   string
+	MaxLength           int
+	Components          map[string]Metadata
+	Distributions       []DistributionData
+	DefaultCodeOwner    string
+	DefaultExcludeGoMod bool
+	GitHubOrg           string
+	GitHubTeam          string
+	Chloggen            ChloggenConfig
 }
 
 // Codeowners represents the code owners for a component.
@@ -32,8 +33,8 @@ type Codeowners struct {
 	Active []string `yaml:"active"`
 	// Emeritus codeowners
 	Emeritus []string `yaml:"emeritus"`
-	// Whether to leave go.mod and go.sum assigned to default codeowner
-	ExcludeGoMod bool `yaml:"exclude_go_mod"`
+	// Whether to assign go.mod and go.sum to default codeowner instead of component code owners
+	ExcludeGoMod *bool `yaml:"exclude_go_mod"`
 }
 
 // Status represents the status of a component.
