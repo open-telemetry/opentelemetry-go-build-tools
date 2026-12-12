@@ -123,102 +123,91 @@ func Test_newIssueTemplatesGenerator(t *testing.T) {
 
 func Test_parseGenerators(t *testing.T) {
 	skipCheck := false
-	defaultExcludeGoMod := false
 	tests := []struct {
-		name                string
-		args                []string
-		trimSuffixes        string
-		skipGithubCheck     *bool
-		defaultExcludeGoMod *bool
-		wantLen             int
-		wantErr             string
+		name            string
+		args            []string
+		trimSuffixes    string
+		skipGithubCheck *bool
+		wantLen         int
+		wantErr         string
 	}{
 		{
-			name:                "valid single generator - issue-templates",
-			args:                []string{"issue-templates"},
-			trimSuffixes:        "receiver, exporter",
-			skipGithubCheck:     &skipCheck,
-			defaultExcludeGoMod: &defaultExcludeGoMod,
-			wantLen:             1,
-			wantErr:             "",
+			name:            "valid single generator - issue-templates",
+			args:            []string{"issue-templates"},
+			trimSuffixes:    "receiver, exporter",
+			skipGithubCheck: &skipCheck,
+			wantLen:         1,
+			wantErr:         "",
 		},
 		{
-			name:                "valid single generator - codeowners",
-			args:                []string{"codeowners"},
-			trimSuffixes:        "receiver, exporter",
-			skipGithubCheck:     &skipCheck,
-			defaultExcludeGoMod: &defaultExcludeGoMod,
-			wantLen:             1,
-			wantErr:             "",
+			name:            "valid single generator - codeowners",
+			args:            []string{"codeowners"},
+			trimSuffixes:    "receiver, exporter",
+			skipGithubCheck: &skipCheck,
+			wantLen:         1,
+			wantErr:         "",
 		},
 		{
-			name:                "valid single generator - distributions",
-			args:                []string{"distributions"},
-			trimSuffixes:        "receiver, exporter",
-			skipGithubCheck:     &skipCheck,
-			defaultExcludeGoMod: &defaultExcludeGoMod,
-			wantLen:             1,
-			wantErr:             "",
+			name:            "valid single generator - distributions",
+			args:            []string{"distributions"},
+			trimSuffixes:    "receiver, exporter",
+			skipGithubCheck: &skipCheck,
+			wantLen:         1,
+			wantErr:         "",
 		},
 		{
-			name:                "valid single generator - chloggen-components",
-			args:                []string{"chloggen-components"},
-			trimSuffixes:        "receiver, exporter",
-			skipGithubCheck:     &skipCheck,
-			defaultExcludeGoMod: &defaultExcludeGoMod,
-			wantLen:             1,
-			wantErr:             "",
+			name:            "valid single generator - chloggen-components",
+			args:            []string{"chloggen-components"},
+			trimSuffixes:    "receiver, exporter",
+			skipGithubCheck: &skipCheck,
+			wantLen:         1,
+			wantErr:         "",
 		},
 		{
-			name:                "valid multiple generators",
-			args:                []string{"issue-templates", "codeowners", "distributions"},
-			trimSuffixes:        "receiver, exporter",
-			skipGithubCheck:     &skipCheck,
-			defaultExcludeGoMod: &defaultExcludeGoMod,
-			wantLen:             3,
-			wantErr:             "",
+			name:            "valid multiple generators",
+			args:            []string{"issue-templates", "codeowners", "distributions"},
+			trimSuffixes:    "receiver, exporter",
+			skipGithubCheck: &skipCheck,
+			wantLen:         3,
+			wantErr:         "",
 		},
 		{
-			name:                "all valid generators",
-			args:                []string{"issue-templates", "codeowners", "distributions", "chloggen-components"},
-			trimSuffixes:        "receiver, exporter",
-			skipGithubCheck:     &skipCheck,
-			defaultExcludeGoMod: &defaultExcludeGoMod,
-			wantLen:             4,
-			wantErr:             "",
+			name:            "all valid generators",
+			args:            []string{"issue-templates", "codeowners", "distributions", "chloggen-components"},
+			trimSuffixes:    "receiver, exporter",
+			skipGithubCheck: &skipCheck,
+			wantLen:         4,
+			wantErr:         "",
 		},
 		{
-			name:                "no generators specified - should use defaults",
-			args:                []string{},
-			trimSuffixes:        "receiver, exporter",
-			skipGithubCheck:     &skipCheck,
-			defaultExcludeGoMod: &defaultExcludeGoMod,
-			wantLen:             2, // issue-templates and codeowners are defaults
-			wantErr:             "",
+			name:            "no generators specified - should use defaults",
+			args:            []string{},
+			trimSuffixes:    "receiver, exporter",
+			skipGithubCheck: &skipCheck,
+			wantLen:         2, // issue-templates and codeowners are defaults
+			wantErr:         "",
 		},
 		{
-			name:                "invalid generator",
-			args:                []string{"invalid-generator"},
-			trimSuffixes:        "receiver, exporter",
-			skipGithubCheck:     &skipCheck,
-			defaultExcludeGoMod: &defaultExcludeGoMod,
-			wantLen:             0,
-			wantErr:             "unknown generator",
+			name:            "invalid generator",
+			args:            []string{"invalid-generator"},
+			trimSuffixes:    "receiver, exporter",
+			skipGithubCheck: &skipCheck,
+			wantLen:         0,
+			wantErr:         "unknown generator",
 		},
 		{
-			name:                "mix of valid and invalid generators",
-			args:                []string{"issue-templates", "invalid-generator"},
-			trimSuffixes:        "receiver, exporter",
-			skipGithubCheck:     &skipCheck,
-			defaultExcludeGoMod: &defaultExcludeGoMod,
-			wantLen:             0,
-			wantErr:             "unknown generator",
+			name:            "mix of valid and invalid generators",
+			args:            []string{"issue-templates", "invalid-generator"},
+			trimSuffixes:    "receiver, exporter",
+			skipGithubCheck: &skipCheck,
+			wantLen:         0,
+			wantErr:         "unknown generator",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseGenerators(tt.args, tt.trimSuffixes, tt.skipGithubCheck, tt.defaultExcludeGoMod)
+			got, err := parseGenerators(tt.args, tt.trimSuffixes, tt.skipGithubCheck)
 
 			if tt.wantErr != "" {
 				require.Error(t, err, "parseGenerators() should return an error")
