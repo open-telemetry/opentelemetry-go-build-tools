@@ -17,7 +17,6 @@ type GithubData struct {
 	Folders             []string
 	Codeowners          []string
 	AllowlistFilePath   string
-	MaxLength           int
 	Components          map[string]Metadata
 	Distributions       []DistributionData
 	DefaultCodeOwner    string

@@ -385,7 +385,6 @@ func Test_codeownersGenerator_Generate(t *testing.T) {
 						"user1",
 					},
 					AllowlistFilePath: "allowlist",
-					MaxLength:         10,
 					Components: map[string]datatype.Metadata{
 						"folder1": {
 							Status: &datatype.Status{
@@ -426,7 +425,6 @@ func Test_codeownersGenerator_Generate(t *testing.T) {
 					Folders:           []string{},
 					Codeowners:        []string{},
 					AllowlistFilePath: "allowlist",
-					MaxLength:         10,
 					Components:        nil,
 					Distributions: []datatype.DistributionData{
 						{Name: "dist1", URL: "https://dist1", Maintainers: []string{"maintainer1", "maintainer2"}},
@@ -468,7 +466,6 @@ func Test_codeownersGenerator_Generate_unmaintainedFolderTrimPrefix(t *testing.T
 			name:             "folder with root prefix is stripped",
 			rootFolder:       "root",
 			folder:           "root/mycomponent",
-			maxLength:        20,
 			defaultCodeOwner: "@team",
 			wantContains:     "mycomponent/",
 			wantNotContains:  "root/mycomponent/",
@@ -477,7 +474,6 @@ func Test_codeownersGenerator_Generate_unmaintainedFolderTrimPrefix(t *testing.T
 			name:             "folder without root prefix is unchanged",
 			rootFolder:       "root",
 			folder:           "mycomponent",
-			maxLength:        20,
 			defaultCodeOwner: "@team",
 			wantContains:     "mycomponent/",
 			wantNotContains:  "",
@@ -486,7 +482,6 @@ func Test_codeownersGenerator_Generate_unmaintainedFolderTrimPrefix(t *testing.T
 			name:             "nested folder with root prefix is stripped",
 			rootFolder:       "root",
 			folder:           "root/receivers/myreceiver",
-			maxLength:        30,
 			defaultCodeOwner: "@team",
 			wantContains:     "receivers/myreceiver/",
 			wantNotContains:  "root/receivers/myreceiver/",
@@ -495,7 +490,6 @@ func Test_codeownersGenerator_Generate_unmaintainedFolderTrimPrefix(t *testing.T
 			name:             "folder matching root exactly is not stripped (prefix includes trailing slash)",
 			rootFolder:       "root",
 			folder:           "root",
-			maxLength:        10,
 			defaultCodeOwner: "@team",
 			wantContains:     "root/",
 			wantNotContains:  "",
@@ -504,7 +498,6 @@ func Test_codeownersGenerator_Generate_unmaintainedFolderTrimPrefix(t *testing.T
 			name:             "default codeowner is included in unmaintained entry",
 			rootFolder:       "repo",
 			folder:           "repo/internal/comp",
-			maxLength:        25,
 			defaultCodeOwner: "@open-telemetry/team",
 			wantContains:     "@open-telemetry/team",
 			wantNotContains:  "repo/internal/comp/",
@@ -534,7 +527,6 @@ func Test_codeownersGenerator_Generate_unmaintainedFolderTrimPrefix(t *testing.T
 				Folders:           []string{tt.folder},
 				Codeowners:        []string{},
 				AllowlistFilePath: "allowlist",
-				MaxLength:         tt.maxLength,
 				DefaultCodeOwner:  tt.defaultCodeOwner,
 				Components: map[string]datatype.Metadata{
 					tt.folder: {

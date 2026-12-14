@@ -34,7 +34,7 @@ func main() {
 
 	flag.Parse()
 
-	generators, err := parseGenerators(flag.Args(), *trimSuffixes, skipGithubCheck, defaultExcludeGoMod)
+	generators, err := parseGenerators(flag.Args(), *trimSuffixes, skipGithubCheck)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func main() {
 
 // parseGenerators validates and creates the list of generators based on command-line arguments.
 // Returns an error if an unknown generator is specified.
-func parseGenerators(args []string, trimSuffixes string, skipGithubCheck *bool, defaultExcludeGoMod *bool) ([]datatype.Generator, error) {
+func parseGenerators(args []string, trimSuffixes string, skipGithubCheck *bool) ([]datatype.Generator, error) {
 	var generators []datatype.Generator
 	validGenerators := []string{"issue-templates", "codeowners", "distributions", "chloggen-components"}
 
@@ -60,7 +60,7 @@ func parseGenerators(args []string, trimSuffixes string, skipGithubCheck *bool, 
 		case "issue-templates":
 			generators = append(generators, newIssueTemplatesGenerator(trimSuffixes))
 		case "codeowners":
-			generators = append(generators, newCodeownersGenerator(skipGithubCheck, defaultExcludeGoMod))
+			generators = append(generators, newCodeownersGenerator(skipGithubCheck))
 		case "distributions":
 			generators = append(generators, newDistributionsGenerator())
 		case "chloggen-components":
@@ -74,7 +74,7 @@ func parseGenerators(args []string, trimSuffixes string, skipGithubCheck *bool, 
 	if len(generators) == 0 {
 		generators = []datatype.Generator{
 			newIssueTemplatesGenerator(trimSuffixes),
-			newCodeownersGenerator(skipGithubCheck, defaultExcludeGoMod),
+			newCodeownersGenerator(skipGithubCheck),
 		}
 	}
 
@@ -95,12 +95,11 @@ func loadMetadata(filePath string) (datatype.Metadata, error) {
 	return md, nil
 }
 
-func run(folder string, allowlistFilePath string, generators []datatype.Generator, distros []datatype.DistributionData, defaultCodeOwner string, defaultExcludeGoMod bool, githubOrg string, githubTeam string) error {
+func run(rootFolder string, allowlistFilePath string, generators []datatype.Generator, distros []datatype.DistributionData, defaultCodeOwner string, defaultExcludeGoMod bool, githubOrg string, githubTeam string) error {
 	components := map[string]datatype.Metadata{}
 	var foldersList []string
-	maxLength := 0
 	var allCodeowners []string
-	err := filepath.Walk(folder, func(path string, info fs.FileInfo, _ error) error {
+	err := filepath.Walk(rootFolder, func(path string, info fs.FileInfo, _ error) error {
 		if info.Name() == "metadata.yaml" {
 			m, err := loadMetadata(path)
 			if err != nil {
@@ -131,19 +130,6 @@ func run(folder string, allowlistFilePath string, generators []datatype.Generato
 			}
 
 			allCodeowners = append(allCodeowners, m.Status.Codeowners.Active...)
-			if len(currentFolder) > maxLength {
-				maxLength = len(currentFolder)
-			}
-			excludeGoMod := defaultExcludeGoMod
-			if m.Status.Codeowners.ExcludeGoMod != nil {
-				excludeGoMod = *m.Status.Codeowners.ExcludeGoMod
-			}
-			if excludeGoMod {
-				goModPattern := filepath.Join(folder, goModSuffix)
-				if len(goModPattern) > maxLength {
-					maxLength = len(goModPattern)
-				}
-			}
 		}
 		return nil
 	})
@@ -159,10 +145,10 @@ func run(folder string, allowlistFilePath string, generators []datatype.Generato
 		defaultCodeOwner = "@" + defaultCodeOwner
 	}
 	var chloggenCfg datatype.ChloggenConfig
-	if _, err = os.Stat(filepath.Join(folder, ".chloggen", "config.yaml")); !os.IsNotExist(err) {
+	if _, err = os.Stat(filepath.Join(rootFolder, ".chloggen", "config.yaml")); !os.IsNotExist(err) {
 		var b []byte
 		var readErr error
-		if b, readErr = os.ReadFile(filepath.Join(folder, ".chloggen", "config.yaml")); readErr != nil { // nolint: gosec
+		if b, readErr = os.ReadFile(filepath.Join(rootFolder, ".chloggen", "config.yaml")); readErr != nil { // nolint: gosec
 			return readErr
 		}
 		if readErr = yaml.Unmarshal(b, &chloggenCfg); readErr != nil {
@@ -171,17 +157,17 @@ func run(folder string, allowlistFilePath string, generators []datatype.Generato
 	}
 
 	data := datatype.GithubData{
-		RootFolder:        folder,
-		Folders:           foldersList,
-		Codeowners:        allCodeowners,
-		AllowlistFilePath: allowlistFilePath,
-		MaxLength:         maxLength,
-		Components:        components,
-		Distributions:     distros,
-		DefaultCodeOwner:  defaultCodeOwner,
-		GitHubOrg:         githubOrg,
-		GitHubTeam:        githubTeam,
-		Chloggen:          chloggenCfg,
+		RootFolder:          rootFolder,
+		Folders:             foldersList,
+		Codeowners:          allCodeowners,
+		AllowlistFilePath:   allowlistFilePath,
+		Components:          components,
+		Distributions:       distros,
+		DefaultCodeOwner:    defaultCodeOwner,
+		DefaultExcludeGoMod: defaultExcludeGoMod,
+		GitHubOrg:           githubOrg,
+		GitHubTeam:          githubTeam,
+		Chloggen:            chloggenCfg,
 	}
 
 	for _, g := range generators {
@@ -212,8 +198,8 @@ func newIssueTemplatesGenerator(trimSuffixes string) *issueTemplatesGenerator {
 	}
 }
 
-func newCodeownersGenerator(skipGithubCheck *bool, defaultExcludeGoMod *bool) *codeownersGenerator {
-	return &codeownersGenerator{skipGithub: *skipGithubCheck, defaultExcludeGoMod: *defaultExcludeGoMod, getGitHubMembers: getGithubMembers, getGitHubTeamMembers: getGithubTeamMembers, getFile: getFile, setFile: setFile}
+func newCodeownersGenerator(skipGithubCheck *bool) *codeownersGenerator {
+	return &codeownersGenerator{skipGithub: *skipGithubCheck, getGitHubMembers: getGithubMembers, getGitHubTeamMembers: getGithubTeamMembers, getFile: getFile, setFile: setFile}
 }
 
 func newDistributionsGenerator() *distributionsGenerator {
