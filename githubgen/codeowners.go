@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/google/go-github/v85/github"
+	"github.com/google/go-github/v93/github"
 
 	"go.opentelemetry.io/build-tools/githubgen/datatype"
 )
@@ -26,6 +26,8 @@ type codeownersGenerator struct {
 	setFile              func(fileName string, data []byte) error
 }
 
+const goModSuffix = "go.*" // Covers both go.mod and go.sum
+
 func (cg *codeownersGenerator) Generate(data datatype.GithubData) error {
 	allowlistData, err := cg.getFile(data.AllowlistFilePath)
 	if err != nil {
@@ -37,15 +39,17 @@ func (cg *codeownersGenerator) Generate(data datatype.GithubData) error {
 		return err
 	}
 
-	var ownerComponents, unmaintainedCodeowners, distributions []string
+	var ownerComponentsRows, unmaintainedCodeownersRows, distributionsRows [][]string
 
 LOOP:
 	for _, folder := range data.Folders {
+		trimmedFolder := strings.TrimPrefix(folder, data.RootFolder+"/")
+
 		m := data.Components[folder]
 		// check if component is unmaintained or deprecated
 		for stability := range m.Status.Stability {
 			if stability == unmaintainedStatus {
-				unmaintainedCodeowners = append(unmaintainedCodeowners, fmt.Sprintf("%s/%s %s", strings.TrimPrefix(folder, data.RootFolder+"/"), strings.Repeat(" ", data.MaxLength-len(folder)), data.DefaultCodeOwner))
+				unmaintainedCodeownersRows = append(unmaintainedCodeownersRows, []string{trimmedFolder + "/", data.DefaultCodeOwner})
 				continue LOOP
 			}
 		}
@@ -57,11 +61,20 @@ LOOP:
 				owners += " "
 				owners += formatGithubUser(owner)
 			}
-			ownerComponents = append(ownerComponents, fmt.Sprintf("%s/%s %s%s", strings.TrimPrefix(folder, data.RootFolder+"/"), strings.Repeat(" ", data.MaxLength-len(folder)), data.DefaultCodeOwner, owners))
+			ownerComponentsRows = append(ownerComponentsRows, []string{trimmedFolder + "/", data.DefaultCodeOwner + owners})
+			excludeGoMod := data.DefaultExcludeGoMod
+			if m.Status.Codeowners.ExcludeGoMod != nil {
+				excludeGoMod = *m.Status.Codeowners.ExcludeGoMod
+			}
+			if excludeGoMod {
+				ownerComponentsRows = append(ownerComponentsRows, []string{trimmedFolder + "/" + goModSuffix, data.DefaultCodeOwner})
+			}
 		}
 	}
 
-	longestName := cg.longestNameSpaces(data)
+	columnWidths := computeColumnWidths(ownerComponentsRows, unmaintainedCodeownersRows)
+	ownerComponents := renderTableLines(columnWidths, ownerComponentsRows...)
+	unmaintainedCodeowners := renderTableLines(columnWidths, unmaintainedCodeownersRows...)
 
 	for _, dist := range data.Distributions {
 		var maintainers []string
@@ -69,13 +82,16 @@ LOOP:
 			maintainers = append(maintainers, formatGithubUser(m))
 		}
 
-		distribution := fmt.Sprintf("reports/distributions/%s.yaml%s %s", dist.Name, strings.Repeat(" ", longestName-len(dist.Name)), data.DefaultCodeOwner)
+		distributionPath := fmt.Sprintf("reports/distributions/%s.yaml", dist.Name)
+		distributionOwners := data.DefaultCodeOwner
 		if len(maintainers) > 0 {
-			distribution += fmt.Sprintf(" %s", strings.Join(maintainers, " "))
+			distributionOwners += fmt.Sprintf(" %s", strings.Join(maintainers, " "))
 		}
 
-		distributions = append(distributions, distribution)
+		distributionsRows = append(distributionsRows, []string{distributionPath, distributionOwners})
 	}
+
+	distributions := renderTableLines(computeColumnWidths(distributionsRows), distributionsRows...)
 
 	// CODEOWNERS file
 	codeownersFile := filepath.Join(data.RootFolder, ".github", "CODEOWNERS")
@@ -208,7 +224,10 @@ func getGithubMembers(skipGithub bool, githubOrg string) (map[string]struct{}, e
 	if githubToken == "" {
 		return nil, fmt.Errorf("set the environment variable `GITHUB_TOKEN` to a PAT token to authenticate")
 	}
-	client := github.NewClient(nil).WithAuthToken(githubToken)
+	client, err := github.NewClient(github.WithAuthToken(githubToken))
+	if err != nil {
+		return nil, err
+	}
 	var allUsers []*github.User
 	pageIndex := 0
 	for {
@@ -248,7 +267,10 @@ func getGithubTeamMembers(skipGithub bool, githubOrg, teamSlug string) (map[stri
 	if githubToken == "" {
 		return nil, fmt.Errorf("set the environment variable `GITHUB_TOKEN` to a PAT token to authenticate")
 	}
-	client := github.NewClient(nil).WithAuthToken(githubToken)
+	client, err := github.NewClient(github.WithAuthToken(githubToken))
+	if err != nil {
+		return nil, err
+	}
 	var allUsers []*github.User
 	opts := &github.TeamListTeamMembersOptions{
 		ListOptions: github.ListOptions{
@@ -281,4 +303,37 @@ func getFile(fileName string) ([]byte, error) {
 
 func setFile(fileName string, data []byte) error {
 	return os.WriteFile(fileName, data, 0o600) // nolint: gosec
+}
+
+func computeColumnWidths(sections ...[][]string) []int {
+	columnCnt := 0
+	for _, section := range sections {
+		for _, row := range section {
+			columnCnt = max(columnCnt, len(row))
+		}
+	}
+	columnWidth := make([]int, columnCnt)
+	for _, section := range sections {
+		for _, row := range section {
+			for colIdx, col := range row {
+				columnWidth[colIdx] = max(columnWidth[colIdx], len(col))
+			}
+		}
+	}
+	return columnWidth
+}
+
+func renderTableLines(columnWidths []int, rows ...[]string) []string {
+	const columnSpacing = 1
+	lines := make([]string, len(rows))
+	for rowIdx, row := range rows {
+		for colIdx, col := range row {
+			lines[rowIdx] += col
+			if colIdx == len(row)-1 {
+				break
+			}
+			lines[rowIdx] += strings.Repeat(" ", columnWidths[colIdx]-len(col)+columnSpacing)
+		}
+	}
+	return lines
 }

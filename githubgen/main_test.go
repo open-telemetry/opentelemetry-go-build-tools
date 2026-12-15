@@ -16,13 +16,14 @@ import (
 func Test_run(t *testing.T) {
 
 	type args struct {
-		folder            string
-		allowlistFilePath string
-		generators        fake.MockGenerator
-		distributions     []datatype.DistributionData
-		defaultCodeOwners string
-		githubOrg         string
-		githubTeam        string
+		folder              string
+		allowlistFilePath   string
+		generators          fake.MockGenerator
+		distributions       []datatype.DistributionData
+		defaultCodeOwners   string
+		defaultExcludeGoMod bool
+		githubOrg           string
+		githubTeam          string
 	}
 	tests := []struct {
 		name    string
@@ -46,8 +47,9 @@ func Test_run(t *testing.T) {
 						Maintainers: nil,
 					},
 				},
-				defaultCodeOwners: "some-code-owners",
-				githubOrg:         "some-org",
+				defaultCodeOwners:   "some-code-owners",
+				defaultExcludeGoMod: false,
+				githubOrg:           "some-org",
 			},
 			wantErr: false,
 		},
@@ -68,8 +70,9 @@ func Test_run(t *testing.T) {
 						Maintainers: nil,
 					},
 				},
-				defaultCodeOwners: "some-code-owners",
-				githubOrg:         "some-org",
+				defaultCodeOwners:   "some-code-owners",
+				defaultExcludeGoMod: false,
+				githubOrg:           "some-org",
 			},
 			wantErr: false,
 		},
@@ -78,7 +81,7 @@ func Test_run(t *testing.T) {
 	// nolint:govet
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := run(tt.args.folder, tt.args.allowlistFilePath, []datatype.Generator{&tt.args.generators}, tt.args.distributions, tt.args.defaultCodeOwners, tt.args.githubOrg, tt.args.githubTeam); (err != nil) != tt.wantErr {
+			if err := run(tt.args.folder, tt.args.allowlistFilePath, []datatype.Generator{&tt.args.generators}, tt.args.distributions, tt.args.defaultCodeOwners, tt.args.defaultExcludeGoMod, tt.args.githubOrg, tt.args.githubTeam); (err != nil) != tt.wantErr {
 				t.Errorf("run() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			require.Equal(t, len(tt.args.generators.GenerateCalls()), 1)

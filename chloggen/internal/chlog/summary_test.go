@@ -93,7 +93,21 @@ func TestSummary(t *testing.T) {
 		SubText:    "more details",
 	}
 
-	actual, err := GenerateSummary("1.0", []*Entry{&brk1, &brk2, &dep1, &dep2, &enh1, &enh2, &bug1, &bug2, &new1, &new2}, &config.Config{})
+	tel1 := Entry{
+		ChangeType: Telemetry,
+		Component:  "foo",
+		Note:       "telemetry foo",
+		Issues:     []int{5},
+	}
+	tel2 := Entry{
+		ChangeType: Telemetry,
+		Component:  "bar",
+		Note:       "telemetry bar",
+		Issues:     []int{8, 9},
+		SubText:    "more details",
+	}
+
+	actual, err := GenerateSummary("1.0", []*Entry{&brk1, &brk2, &dep1, &dep2, &enh1, &enh2, &bug1, &bug2, &new1, &new2, &tel1, &tel2}, &config.Config{})
 	assert.NoError(t, err)
 
 	// This file is not meant to be the entire changelog so will not pass markdownlint if named with .md extension.
@@ -101,6 +115,23 @@ func TestSummary(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, string(expected), actual)
+}
+
+func TestSummaryHandlesAllChangeTypes(t *testing.T) {
+	for _, ct := range changeTypes {
+		t.Run(ct, func(t *testing.T) {
+			entry := Entry{ChangeType: ct, Component: "foo", Note: "note", Issues: []int{1}}
+			actual, err := GenerateSummary("1.0", []*Entry{&entry}, &config.Config{})
+			require.NoError(t, err)
+			assert.Contains(t, actual, "- `foo`: note (#1)")
+		})
+	}
+}
+
+func TestSummaryUnsupportedChangeType(t *testing.T) {
+	entry := Entry{ChangeType: "unknown", Component: "foo", Note: "note", Issues: []int{1}}
+	_, err := GenerateSummary("1.0", []*Entry{&entry}, &config.Config{})
+	assert.EqualError(t, err, `unsupported change_type "unknown" for component "foo"`)
 }
 
 func TestCustomSummary(t *testing.T) {

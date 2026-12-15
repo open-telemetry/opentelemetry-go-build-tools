@@ -22,7 +22,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/google/go-github/v85/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/migueleliasweb/go-github-mock/src/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,14 +48,18 @@ func newTestReport() report.Report {
 	}
 }
 
+func ptr[T any](v T) *T { return &v }
+
 func newTestIssue() *github.Issue {
-	return &github.Issue{ID: github.Ptr[int64](123), Number: github.Ptr(123), HTMLURL: github.Ptr(testIssueURL)}
+	return &github.Issue{ID: ptr(int64(123)), Number: ptr(123), HTMLURL: ptr(testIssueURL)}
 }
 
 func newTestClient(t *testing.T, httpClient *http.Client) *Client {
+	ghClient, err := github.NewClient(github.WithHTTPClient(httpClient))
+	require.NoError(t, err)
 	return &Client{
 		logger: zaptest.NewLogger(t),
-		client: github.NewClient(httpClient),
+		client: ghClient,
 		envVariables: map[string]string{
 			githubOwner:      testOwner,
 			githubRepository: testRepo,
@@ -134,6 +138,13 @@ PR: N/A
 
 **Note**: Information about any subsequent build failures that happen while
 this issue is open, will be added as comments with more information to this issue.
+
+<details>
+<summary>Failing job(s)</summary>
+
+
+
+</details>
 `,
 		},
 		{
@@ -152,6 +163,13 @@ PR: N/A
 
 ` + "```" + `
 
+
+<details>
+<summary>Failing job(s)</summary>
+
+
+
+</details>
 `,
 		},
 	}
@@ -159,7 +177,12 @@ PR: N/A
 	require.GreaterOrEqual(t, len(reports), len(tests))
 	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := os.Expand(tt.template, templateHelper(envVariables, reports[i], 0))
+			// Return empty list to test the fallback logic (getRunURL)
+			mockedHTTPClient := newMockHTTPClient(t, mock.GetReposActionsRunsJobsByOwnerByRepoByRunId, &github.Jobs{Jobs: []*github.WorkflowJob{}}, 0)
+			client := newTestClient(t, mockedHTTPClient)
+			client.envVariables = envVariables
+
+			result := os.Expand(tt.template, templateHelper(t.Context(), client, envVariables, reports[i], 0))
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -254,16 +277,16 @@ func TestGetExistingIssue(t *testing.T) {
 			name: "multiple existing issues",
 			mockResponse: []*github.Issue{
 				{
-					ID:      github.Ptr[int64](1),
-					Number:  github.Ptr(123),
-					HTMLURL: github.Ptr(testIssueURL),
+					ID:      ptr(int64(1)),
+					Number:  ptr(123),
+					HTMLURL: ptr(testIssueURL),
 				},
 				newTestIssue(),
 			},
 			expectedIssue: &github.Issue{
-				ID:      github.Ptr[int64](1),
-				Number:  github.Ptr(123),
-				HTMLURL: github.Ptr(testIssueURL),
+				ID:      ptr(int64(1)),
+				Number:  ptr(123),
+				HTMLURL: ptr(testIssueURL),
 			},
 		},
 	}
@@ -293,8 +316,8 @@ func TestCommentOnIssue(t *testing.T) {
 	testReport := newTestReport()
 	existingIssue := newTestIssue()
 	expectedComment := &github.IssueComment{
-		ID:      github.Ptr[int64](789),
-		HTMLURL: github.Ptr(testCommentURL),
+		ID:      ptr(int64(789)),
+		HTMLURL: ptr(testCommentURL),
 	}
 	mockedHTTPClient := newMockHTTPClient(t, mock.PostReposIssuesCommentsByOwnerByRepoByIssueNumber, expectedComment, http.StatusCreated)
 	client := newTestClient(t, mockedHTTPClient)
@@ -391,4 +414,117 @@ func TestExtractPRNumberFromMessage(t *testing.T) {
 			assert.Equal(t, tt.expectedPR, prNum)
 		})
 	}
+}
+
+func TestGetFailedJobURLs(t *testing.T) {
+	tests := []struct {
+		name     string
+		jobs     []*github.WorkflowJob
+		expected map[string]string
+	}{
+		{
+			name: "single failure found",
+			jobs: []*github.WorkflowJob{
+				{Name: ptr("Success Job"), Conclusion: ptr("success"), HTMLURL: ptr("http://job/1")},
+				{Name: ptr("Failed Job"), Conclusion: ptr("failure"), HTMLURL: ptr("http://job/2")},
+			},
+			expected: map[string]string{"Failed Job": "http://job/2"},
+		},
+		{
+			name: "multiple failures",
+			jobs: []*github.WorkflowJob{
+				{Name: ptr("Lint"), Conclusion: ptr("failure"), HTMLURL: ptr("http://job/1")},
+				{Name: ptr("Test-Linux"), Conclusion: ptr("failure"), HTMLURL: ptr("http://job/2")},
+				{Name: ptr("Test-Windows"), Conclusion: ptr("success"), HTMLURL: ptr("http://job/3")},
+			},
+			expected: map[string]string{"Lint": "http://job/1", "Test-Linux": "http://job/2"},
+		},
+		{
+			name: "no failures found",
+			jobs: []*github.WorkflowJob{
+				{Name: ptr("Success Job"), Conclusion: ptr("success"), HTMLURL: ptr("http://job/1")},
+			},
+			expected: map[string]string{},
+		},
+		{
+			name: "timed_out jobs are excluded",
+			jobs: []*github.WorkflowJob{
+				{Name: ptr("Failed Job"), Conclusion: ptr("failure"), HTMLURL: ptr("http://job/1")},
+				{Name: ptr("Timed out Job"), Conclusion: ptr("timed_out"), HTMLURL: ptr("http://job/2")},
+			},
+			expected: map[string]string{"Failed Job": "http://job/1"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockResponse := &github.Jobs{Jobs: tt.jobs}
+			mockedHTTPClient := newMockHTTPClient(t, mock.GetReposActionsRunsJobsByOwnerByRepoByRunId, mockResponse, 0)
+			client := newTestClient(t, mockedHTTPClient)
+
+			failedJobs, err := client.getFailedJobURLs(t.Context(), 123)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.expected, failedJobs)
+		})
+	}
+}
+
+func TestFailedJobsTemplateExpansion(t *testing.T) {
+	envVariables := map[string]string{
+		githubWorkflow:   "test-ci",
+		githubServerURL:  "https://github.com",
+		githubOwner:      "test-org",
+		githubRepository: "test-repo",
+		githubRunID:      "555555",
+		githubSHAKey:     "abcde12345",
+	}
+
+	report := report.Report{
+		Module: "test-module",
+	}
+
+	t.Run("single failed job", func(t *testing.T) {
+		mockResponse := &github.Jobs{Jobs: []*github.WorkflowJob{
+			{Name: ptr("Job A"), Conclusion: ptr("failure"), HTMLURL: ptr("http://job/a")},
+		}}
+		mockedHTTPClient := newMockHTTPClient(t, mock.GetReposActionsRunsJobsByOwnerByRepoByRunId, mockResponse, 0)
+		client := newTestClient(t, mockedHTTPClient)
+		client.envVariables = envVariables
+
+		expand := templateHelper(t.Context(), client, envVariables, report, 0)
+		result := expand("failedJobs")
+
+		expected := "- [`Job A`](http://job/a)\n"
+		assert.Equal(t, expected, result)
+	})
+
+	t.Run("multiple failed jobs", func(t *testing.T) {
+		mockResponse := &github.Jobs{Jobs: []*github.WorkflowJob{
+			{Name: ptr("Job A"), Conclusion: ptr("failure"), HTMLURL: ptr("http://job/a")},
+			{Name: ptr("Job B"), Conclusion: ptr("failure"), HTMLURL: ptr("http://job/b")},
+		}}
+		mockedHTTPClient := newMockHTTPClient(t, mock.GetReposActionsRunsJobsByOwnerByRepoByRunId, mockResponse, 0)
+		client := newTestClient(t, mockedHTTPClient)
+		client.envVariables = envVariables
+
+		expand := templateHelper(t.Context(), client, envVariables, report, 0)
+		result := expand("failedJobs")
+
+		expected := "- [`Job A`](http://job/a)\n- [`Job B`](http://job/b)\n"
+		assert.Equal(t, expected, result)
+	})
+
+	t.Run("no failed jobs", func(t *testing.T) {
+		mockResponse := &github.Jobs{Jobs: []*github.WorkflowJob{
+			{Name: ptr("Job A"), Conclusion: ptr("success"), HTMLURL: ptr("http://job/a")},
+		}}
+		mockedHTTPClient := newMockHTTPClient(t, mock.GetReposActionsRunsJobsByOwnerByRepoByRunId, mockResponse, 0)
+		client := newTestClient(t, mockedHTTPClient)
+		client.envVariables = envVariables
+
+		expand := templateHelper(t.Context(), client, envVariables, report, 0)
+		result := expand("failedJobs")
+
+		assert.Equal(t, "", result)
+	})
 }
