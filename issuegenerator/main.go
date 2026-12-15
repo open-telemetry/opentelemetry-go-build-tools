@@ -66,7 +66,7 @@ func main() {
 		)
 
 		existingIssue := ghClient.GetExistingIssue(ctx, report.Module)
-		// CreateIssue/CommentOnIssue will also comment on the related PR.
+		// CreateIssue will also comment on the related PR; CommentOnIssue does not.
 		if existingIssue == nil {
 			// If none exists, create a new GitHub Issue for the failure.
 			logger.Info("No existing Issues found, creating a new one.")

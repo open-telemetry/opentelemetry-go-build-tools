@@ -250,13 +250,9 @@ func (c *Client) CommentOnIssue(ctx context.Context, r report.Report, issue *git
 		c.handleBadResponses(response)
 	}
 
-	// Also comment on the PR with a link to this comment
-	if prNumber > 0 && issueComment != nil && issueComment.HTMLURL != nil {
-		if prAuthor := c.GetPRAuthor(ctx, prNumber); prAuthor != "" {
-			_ = c.CommentOnPR(ctx, prNumber, prAuthor, *issueComment.HTMLURL)
-		}
-	}
-
+	// The PR author is intentionally not notified here: an open Issue already
+	// exists, so the failure is known and the PR that happened to merge last is
+	// unlikely to be the cause. Only CreateIssue notifies the PR author.
 	return issueComment
 }
 
