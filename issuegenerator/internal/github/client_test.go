@@ -325,6 +325,50 @@ func TestCommentOnIssue(t *testing.T) {
 	assert.Equal(t, expectedComment, result)
 }
 
+// CommentOnIssue must not notify the PR author: the failure is already tracked
+// by an existing Issue, so pinging the last merged PR would be spam.
+func TestCommentOnIssueDoesNotCommentOnPR(t *testing.T) {
+	testReport := newTestReport()
+	existingIssue := newTestIssue()
+	expectedComment := &github.IssueComment{
+		ID:      ptr(int64(789)),
+		HTMLURL: ptr(testCommentURL),
+	}
+
+	var commentedNumbers []string
+	mockedHTTPClient := mock.NewMockedHTTPClient(
+		mock.WithRequestMatchHandler(
+			mock.GetReposCommitsByOwnerByRepoByRef,
+			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				require.NoError(t, json.NewEncoder(w).Encode(&github.RepositoryCommit{
+					Commit: &github.Commit{Message: ptr("Fix flaky thing (#456)")},
+				}))
+			}),
+		),
+		mock.WithRequestMatchHandler(
+			mock.GetReposPullsByOwnerByRepoByPullNumber,
+			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				require.NoError(t, json.NewEncoder(w).Encode(&github.PullRequest{
+					User: &github.User{Login: ptr("author")},
+				}))
+			}),
+		),
+		mock.WithRequestMatchHandler(
+			mock.PostReposIssuesCommentsByOwnerByRepoByIssueNumber,
+			http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				commentedNumbers = append(commentedNumbers, filepath.Base(filepath.Dir(r.URL.Path)))
+				w.WriteHeader(http.StatusCreated)
+				require.NoError(t, json.NewEncoder(w).Encode(expectedComment))
+			}),
+		),
+	)
+	client := newTestClient(t, mockedHTTPClient)
+
+	result := client.CommentOnIssue(t.Context(), testReport, existingIssue)
+	assert.Equal(t, expectedComment, result)
+	assert.Equal(t, []string{"123"}, commentedNumbers, "only the existing Issue should be commented on, not PR #456")
+}
+
 func TestNewClient(t *testing.T) {
 	tests := []struct {
 		name        string
