@@ -250,9 +250,6 @@ func (c *Client) CommentOnIssue(ctx context.Context, r report.Report, issue *git
 		c.handleBadResponses(response)
 	}
 
-	// The PR author is intentionally not notified here: an open Issue already
-	// exists, so the failure is known and the PR that happened to merge last is
-	// unlikely to be the cause. Only CreateIssue notifies the PR author.
 	return issueComment
 }
 
