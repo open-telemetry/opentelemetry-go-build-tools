@@ -45,6 +45,32 @@ func NewWorkspace() (*Workspace, error) {
 	return w, err
 }
 
+// Reset removes the current directory's Grater workspace and recreates it.
+func Reset() error {
+	root, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("failed to get current working directory: %w", err)
+	}
+
+	graterDir := filepath.Join(root, ".grater")
+	info, err := os.Lstat(graterDir)
+	switch {
+	case os.IsNotExist(err):
+		// A fresh directory can be initialized directly.
+	case err != nil:
+		return fmt.Errorf("failed to inspect .grater/: %w", err)
+	case !info.IsDir():
+		return fmt.Errorf("cannot clean .grater: expected a directory")
+	default:
+		if err := os.RemoveAll(graterDir); err != nil {
+			return fmt.Errorf("failed to remove .grater/: %w", err)
+		}
+	}
+
+	w := Workspace{dir: root}
+	return w.create()
+}
+
 // Create initializes a .grater directory in the given path.
 func (w *Workspace) create() error {
 	graterDir := filepath.Join(w.dir, ".grater")
