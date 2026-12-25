@@ -1,0 +1,4 @@
+change_type: enhancement
+component: grater
+note: Add a clean command to reset the Grater workspace.
+issues: [1915, 2492]
