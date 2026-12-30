@@ -32,7 +32,7 @@ func GetModuleFromProxy(ctx context.Context, c container.Container, useContainer
 		module.ModuleVersion,
 	)
 
-	_, err := c.ExecuteCommand(ctx,
+	resp, err := c.ExecuteCommand(ctx,
 		container.NewExecuteCommandConfig(
 			container.WithContainerID(useContainerResp.ContainerID),
 			container.WithWorkingDir(modulePath),
@@ -42,14 +42,15 @@ func GetModuleFromProxy(ctx context.Context, c container.Container, useContainer
 	if err != nil {
 		return err
 	}
-	return nil
+
+	return exitCodeError(resp, "go mod download")
 }
 
 // SetReplaceDirective adds a new replace directive in the go.mod file on the given path.
 func SetReplaceDirective(ctx context.Context, c container.Container, useContainerResp container.UseContainerResponse, oldRef, newRef, modulePath string) error {
 	replace := fmt.Sprintf("%s=%s", oldRef, newRef)
 
-	_, err := c.ExecuteCommand(ctx,
+	resp, err := c.ExecuteCommand(ctx,
 		container.NewExecuteCommandConfig(
 			container.WithContainerID(useContainerResp.ContainerID),
 			container.WithWorkingDir(modulePath),
@@ -59,8 +60,11 @@ func SetReplaceDirective(ctx context.Context, c container.Container, useContaine
 	if err != nil {
 		return err
 	}
+	if err = exitCodeError(resp, "go mod edit"); err != nil {
+		return err
+	}
 
-	_, err = c.ExecuteCommand(ctx,
+	resp, err = c.ExecuteCommand(ctx,
 		container.NewExecuteCommandConfig(
 			container.WithContainerID(useContainerResp.ContainerID),
 			container.WithWorkingDir(modulePath),
@@ -71,7 +75,18 @@ func SetReplaceDirective(ctx context.Context, c container.Container, useContaine
 		return err
 	}
 
-	return nil
+	return exitCodeError(resp, "go mod tidy")
+}
+
+// exitCodeError returns an error when the executed command exited with a
+// non-zero status. The command output is included so a caller can see what
+// went wrong; a failing command does not surface as a Go error on its own.
+func exitCodeError(resp container.ExecuteCommandResponse, what string) error {
+	if resp.ExitCode == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("%s failed with exit code %d: %s", what, resp.ExitCode, resp.Output)
 }
 
 // RunModuleTest runs the test of a single module and returns an execute command response.
