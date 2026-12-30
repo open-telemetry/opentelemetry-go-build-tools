@@ -8,8 +8,8 @@ codeberg.org/chavacava/garif v0.2.1 h1:K9oYxSlvlXrHXyW26Z4q61bTpJDo1wbvXcYKar/F/
 codeberg.org/chavacava/garif v0.2.1/go.mod h1:oHnDSmc0f9K1MeE+MQD/yjkiIB5Xsn5y3S9Dg96Xk84=
 codeberg.org/polyfloyd/go-errorlint v1.9.1 h1:4/UVu3tmmRFvO0biLkgU/YanLVLTfOgRRBq3zziOj2o=
 codeberg.org/polyfloyd/go-errorlint v1.9.1/go.mod h1:7GV7tU/cIZ9osimAFcQ8Gjq1E96aB53dWg9OskOsV4s=
-dario.cat/mergo v1.0.2 h1:85+piFYR1tMbRrLcDwR18y4UKJ3aH1Tbzi24VRW1TK8=
-dario.cat/mergo v1.0.2/go.mod h1:E/hbnu0NxMFBjpMIE34DRGLWqDy0g5FuKDhCb31ngxA=
+dario.cat/mergo v1.1.0 h1:mBdsyOP8USu56ZQLnsrDprd7Wgl/hXD1W8CTfe5amu8=
+dario.cat/mergo v1.1.0/go.mod h1:07ziSAelSLIMjQtGL68WCitLbCK9edbRHkr83n+RBM8=
 dev.gaijin.team/go/exhaustruct/v4 v4.0.0 h1:873r7aNneqoBB3IaFIzhvt2RFYTuHgmMjoKfwODoI1Y=
 dev.gaijin.team/go/exhaustruct/v4 v4.0.0/go.mod h1:aZ/k2o4Y05aMJtiux15x8iXaumE88YdiB0Ai4fXOzPI=
 dev.gaijin.team/go/exhaustruct/v5 v5.3.0 h1:RaHdBfTt/x81de/obJSflSmVXA0OtiUNjw77c0mwra8=
