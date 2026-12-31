@@ -16,7 +16,6 @@ package crosslink
 
 import (
 	"fmt"
-	"strings"
 
 	"go.uber.org/zap"
 )
@@ -64,7 +63,7 @@ func pruneReplace(rootModulePath string, module *moduleInfo, rc RunConfig) {
 			continue
 		}
 
-		if _, ok := module.requiredReplaceStatements[rep.Old.Path]; strings.Contains(rep.Old.Path, rootModulePath) && !ok {
+		if _, ok := module.requiredReplaceStatements[rep.Old.Path]; isInModuleNamespace(rootModulePath, rep.Old.Path) && !ok {
 			if rc.Verbose {
 				rc.Logger.Debug("Pruning replace statement",
 					zap.String("module", modContents.Module.Mod.Path),

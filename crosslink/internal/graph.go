@@ -16,14 +16,12 @@ package crosslink
 
 import (
 	"fmt"
-	"strings"
 
 	"golang.org/x/mod/modfile"
 )
 
-// Creates a dependency graph for all intra-repository go.mod files. Only adds
-// modules that fall under the root module namespace.
-// returns map of module path -> moduleInfo
+// buildDependencyGraph maps discovered module paths to their module information.
+// Only dependencies in the root module namespace require replacements.
 func buildDependencyGraph(rc RunConfig, rootModulePath string) (map[string]*moduleInfo, error) {
 	moduleMap := make(map[string]*moduleInfo)
 
@@ -52,7 +50,7 @@ func buildDependencyGraph(rc RunConfig, rootModulePath string) (map[string]*modu
 		// 2. They fall under the module path of the root module
 		// 3. They are not the same module that we are currently working with.
 		for _, req := range modContents.Require {
-			if _, existsInPath := moduleMap[req.Mod.Path]; strings.Contains(req.Mod.Path, rootModulePath) &&
+			if _, existsInPath := moduleMap[req.Mod.Path]; isInModuleNamespace(rootModulePath, req.Mod.Path) &&
 				req.Mod.Path != modContents.Module.Mod.Path && existsInPath {
 				reqStack = append(reqStack, req.Mod.Path)
 				alreadyInsertedRepSet[req.Mod.Path] = struct{}{}
@@ -74,7 +72,7 @@ func buildDependencyGraph(rc RunConfig, rootModulePath string) (map[string]*modu
 					_, existsInPath := moduleMap[transReq.Mod.Path]
 					_, alreadyInserted := alreadyInsertedRepSet[transReq.Mod.Path]
 					if transReq.Mod.Path != modContents.Module.Mod.Path &&
-						strings.Contains(transReq.Mod.Path, rootModulePath) &&
+						isInModuleNamespace(rootModulePath, transReq.Mod.Path) &&
 						!alreadyInserted && existsInPath {
 						reqStack = append(reqStack, transReq.Mod.Path)
 						alreadyInsertedRepSet[transReq.Mod.Path] = struct{}{}

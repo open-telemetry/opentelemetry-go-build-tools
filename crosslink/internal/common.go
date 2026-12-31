@@ -19,6 +19,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"go.uber.org/zap"
 	"golang.org/x/mod/modfile"
@@ -38,6 +39,11 @@ func identifyRootModule(rootPath string) (string, error) {
 		return "", fmt.Errorf("failed to read go.mod file at root dir: %w", err)
 	}
 	return modfile.ModulePath(rootModFile), nil
+}
+
+// isInModuleNamespace reports whether modulePath is the root module or a submodule.
+func isInModuleNamespace(rootModulePath, modulePath string) bool {
+	return modulePath == rootModulePath || strings.HasPrefix(modulePath, rootModulePath+"/")
 }
 
 func writeModule(module *moduleInfo) error {
