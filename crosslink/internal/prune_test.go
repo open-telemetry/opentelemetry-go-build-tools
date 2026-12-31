@@ -22,8 +22,10 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/module"
 )
 
 func TestPrune(t *testing.T) {
@@ -188,5 +190,71 @@ func TestPruneReplace(t *testing.T) {
 		cmpopts.SortSlices(replaceSortFunc),
 	); diff != "" {
 		t.Errorf("Replace{} mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestCrosslinkModuleNamespace(t *testing.T) {
+	external := module.Version{Path: "example.com/project-other", Version: "v1.0.0"}
+	for _, tc := range []struct {
+		name string
+		run  func(RunConfig) error
+		want map[module.Version]string
+	}{
+		{
+			name: "prune",
+			run:  Prune,
+			want: map[module.Version]string{external: "../other"},
+		},
+		{
+			name: "link and prune",
+			run: func(rc RunConfig) error {
+				rc.Prune = true
+				return Crosslink(rc)
+			},
+			want: map[module.Version]string{
+				external:                               "../other",
+				{Path: "example.com/project/internal"}: "./internal",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			files := map[string]string{
+				"go.mod": `module example.com/project
+
+go 1.26.0
+
+require (
+	example.com/project-extras v1.0.0
+	example.com/project-other v1.0.0
+	example.com/project/internal v1.0.0
+)
+
+replace example.com/project-other v1.0.0 => ../other
+replace example.com/project/obsolete => ./obsolete
+`,
+				"extras/go.mod":   "module example.com/project-extras\n\ngo 1.26.0\n",
+				"internal/go.mod": "module example.com/project/internal\n\ngo 1.26.0\n\nrequire mirror.example.com/example.com/project/dep v1.0.0\n",
+				"mirror/go.mod":   "module mirror.example.com/example.com/project/dep\n\ngo 1.26.0\n",
+			}
+			for path, content := range files {
+				filename := filepath.Join(root, path)
+				require.NoError(t, os.MkdirAll(filepath.Dir(filename), 0o750))
+				require.NoError(t, os.WriteFile(filename, []byte(content), 0o600))
+			}
+
+			require.NoError(t, tc.run(RunConfig{RootPath: root, Logger: zap.NewNop()}))
+
+			data, err := os.ReadFile(filepath.Clean(filepath.Join(root, "go.mod")))
+			require.NoError(t, err)
+			mod, err := modfile.Parse("go.mod", data, nil)
+			require.NoError(t, err)
+			got := make(map[module.Version]string, len(mod.Replace))
+			for _, replacement := range mod.Replace {
+				got[replacement.Old] = replacement.New.Path
+			}
+			assert.Len(t, mod.Replace, len(tc.want))
+			assert.Equal(t, tc.want, got)
+		})
 	}
 }

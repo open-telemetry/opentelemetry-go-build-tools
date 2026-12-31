@@ -1,0 +1,4 @@
+change_type: bug_fix
+component: crosslink
+note: Respect module path boundaries when adding and pruning replacements.
+issues: [2528, 2529]
