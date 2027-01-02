@@ -645,5 +645,5 @@ honnef.co/go/tools v0.8.2 h1:+jPbCzuYxYrcoOvCecYUFDj+XJQRmzIhJmlbpps21Zk=
 honnef.co/go/tools v0.8.2/go.mod h1:xG1Q4n+mg3bKZrO6RWFA9jFlkqplflmDRHGeuexiLDs=
 mvdan.cc/gofumpt v0.12.0 h1:1Lbudkz2kpM9Cjz2pL4M19u7q+GaEhCTNf7N9mfpcho=
 mvdan.cc/gofumpt v0.12.0/go.mod h1:SmBHHrljiZu/uoypeKup3rFzP6eoC9UwCp2iH5E3jZA=
-mvdan.cc/unparam v0.0.0-20261229132213-79af313b9d3c h1:oCwmPQmbzcFAVv9JD/gW2GJpA/1NT5cnxCs/fEyaaFY=
-mvdan.cc/unparam v0.0.0-20261229132213-79af313b9d3c/go.mod h1:4To6oULyFAplnBVWn2D3pspf/+FeNH9lRtwxMZ6aW6k=
+mvdan.cc/unparam v0.0.0-20270102094745-f0339e03feee h1:tRbH/uOKsbkDJbcS7LTPYEoh5TnxffYE/5US90bv6Cg=
+mvdan.cc/unparam v0.0.0-20270102094745-f0339e03feee/go.mod h1:4To6oULyFAplnBVWn2D3pspf/+FeNH9lRtwxMZ6aW6k=
